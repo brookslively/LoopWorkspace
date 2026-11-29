@@ -1,0 +1,610 @@
+# Scheduled start clock time for override presets.
+# Target submodule pins (LoopWorkspace v3.14.13):
+#   Loop 813f07cb18bf0d31c2dbd720b68703e454d9691e
+#   LoopKit a7b43f4d8e3cfcafe287c96303be13aff23492cd
+diff --git a/Loop/Loop/View Controllers/StatusTableViewController.swift b/Loop/Loop/View Controllers/StatusTableViewController.swift
+index c59acb5a..f9ebb597 100644
+--- a/Loop/Loop/View Controllers/StatusTableViewController.swift	
++++ b/Loop/Loop/View Controllers/StatusTableViewController.swift	
+@@ -776,6 +776,19 @@ final class StatusTableViewController: LoopChartsTableViewController {
+ 
+     private var statusRowMode = StatusRowMode.hidden
+ 
++    private func scheduledStartSubtitle(for startDate: Date) -> String {
++        let calendar = Calendar.current
++        let timeText = DateFormatter.localizedString(from: startDate, dateStyle: .none, timeStyle: .short)
++        if calendar.isDateInToday(startDate) {
++            return String(format: NSLocalizedString("starting at %@", comment: "The format for the description of a custom preset start date"), timeText)
++        } else if calendar.isDateInTomorrow(startDate) {
++            return String(format: NSLocalizedString("starting tomorrow at %@", comment: "The format for the description of a custom preset start date on the next calendar day"), timeText)
++        } else {
++            let dateTimeText = DateFormatter.localizedString(from: startDate, dateStyle: .medium, timeStyle: .short)
++            return String(format: NSLocalizedString("starting %@", comment: "The format for the description of a custom preset start date on a later day"), dateTimeText)
++        }
++    }
++
+     private func determineStatusRowMode() -> StatusRowMode {
+         let statusRowMode: StatusRowMode
+ 
+@@ -1147,8 +1160,7 @@ final class StatusTableViewController: LoopChartsTableViewController {
+                             cell.subtitleLabel.text = nil
+                         }
+                     } else {
+-                        let startTimeText = DateFormatter.localizedString(from: override.startDate, dateStyle: .none, timeStyle: .short)
+-                        cell.subtitleLabel.text = String(format: NSLocalizedString("starting at %@", comment: "The format for the description of a custom preset start date"), startTimeText)
++                        cell.subtitleLabel.text = scheduledStartSubtitle(for: override.startDate)
+                     }
+ 
+                     return cell
+diff --git a/Loop/WatchApp Extension/Controllers/OverrideSelectionController.swift b/Loop/WatchApp Extension/Controllers/OverrideSelectionController.swift
+index ba797761..7a0fe91e 100644
+--- a/Loop/WatchApp Extension/Controllers/OverrideSelectionController.swift	
++++ b/Loop/WatchApp Extension/Controllers/OverrideSelectionController.swift	
+@@ -46,7 +46,12 @@ final class OverrideSelectionController: WKInterfaceController, IdentifiableClas
+             let row = table.rowController(at: index) as! OverridePresetRow
+             let preset = presets[index]
+             row.symbolLabel.setText(preset.symbol)
+-            row.nameLabel.setText(preset.name)
++            if let scheduledStartTime = preset.scheduledStartTime {
++                let timeText = scheduledStartTime.localizedTimeString()
++                row.nameLabel.setText(String(format: NSLocalizedString("%1$@ · %2$@", comment: "Watch preset row name with its saved start time (1: preset name)(2: time)"), preset.name, timeText))
++            } else {
++                row.nameLabel.setText(preset.name)
++            }
+         }
+     }
+ 
+diff --git a/LoopKit/LoopKit/TemporaryScheduleOverridePreset.swift b/LoopKit/LoopKit/TemporaryScheduleOverridePreset.swift
+index e69dec35..cecdbe00 100644
+--- a/LoopKit/LoopKit/TemporaryScheduleOverridePreset.swift
++++ b/LoopKit/LoopKit/TemporaryScheduleOverridePreset.swift
+@@ -10,25 +10,67 @@ import Foundation
+ 
+ 
+ public struct TemporaryScheduleOverridePreset: Hashable {
++    /// A clock time used to schedule the next time this preset turns on.
++    /// The date is chosen when the preset is enabled, not when it is saved.
++    public struct ScheduledStartTime: Hashable, Codable {
++        public var hour: Int
++        public var minute: Int
++
++        public init(hour: Int, minute: Int) {
++            self.hour = hour
++            self.minute = minute
++        }
++
++        /// The next time this clock time occurs strictly after `now`.
++        ///
++        /// Enabling a 2:00 AM preset at 9:00 PM resolves to 2:00 AM on the
++        /// following morning. Enabling it at 1:00 AM resolves to 2:00 AM the
++        /// same morning. `Calendar` applies the local time zone, including
++        /// daylight-saving transitions (`matchingPolicy: .nextTime`).
++        public func resolve(relativeTo now: Date = Date(), calendar: Calendar = .current) -> Date {
++            var components = DateComponents()
++            components.hour = hour
++            components.minute = minute
++            components.second = 0
++            return calendar.nextDate(after: now, matching: components, matchingPolicy: .nextTime) ?? now
++        }
++
++        public func localizedTimeString(calendar: Calendar = .current, now: Date = Date()) -> String {
++            var components = calendar.dateComponents([.year, .month, .day], from: now)
++            components.hour = hour
++            components.minute = minute
++            components.second = 0
++            let date = calendar.date(from: components) ?? now
++            return DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short)
++        }
++    }
++
+     public let id: UUID
+     public var symbol: String
+     public var name: String
+     public var settings: TemporaryScheduleOverrideSettings
+     public var duration: TemporaryScheduleOverride.Duration
++    public var scheduledStartTime: ScheduledStartTime?
+ 
+-    public init(id: UUID = UUID(), symbol: String, name: String, settings: TemporaryScheduleOverrideSettings, duration: TemporaryScheduleOverride.Duration) {
++    public init(id: UUID = UUID(), symbol: String, name: String, settings: TemporaryScheduleOverrideSettings, duration: TemporaryScheduleOverride.Duration, scheduledStartTime: ScheduledStartTime? = nil) {
+         self.id = id
+         self.symbol = symbol
+         self.name = name
+         self.settings = settings
+         self.duration = duration
++        self.scheduledStartTime = scheduledStartTime
+     }
+ 
+-    public func createOverride(enactTrigger: TemporaryScheduleOverride.EnactTrigger, beginningAt date: Date = Date()) -> TemporaryScheduleOverride {
++    /// Creates an override from this preset.
++    ///
++    /// When `date` is omitted, a saved `scheduledStartTime` resolves to its next
++    /// occurrence. Presets without a saved start still begin at `now`.
++    public func createOverride(enactTrigger: TemporaryScheduleOverride.EnactTrigger, beginningAt date: Date? = nil, now: Date = Date(), calendar: Calendar = .current) -> TemporaryScheduleOverride {
++        let startDate = date ?? scheduledStartTime?.resolve(relativeTo: now, calendar: calendar) ?? now
+         return TemporaryScheduleOverride(
+             context: .preset(self),
+             settings: settings,
+-            startDate: date,
++            startDate: startDate,
+             duration: duration,
+             enactTrigger: enactTrigger,
+             syncIdentifier: UUID()
+@@ -53,23 +95,69 @@ extension TemporaryScheduleOverridePreset: RawRepresentable {
+             return nil
+         }
+ 
+-        self.init(id: id, symbol: symbol, name: name, settings: settings, duration: duration)
++        let scheduledStartTime = ScheduledStartTime(storedValue: rawValue["scheduledStartTime"])
++
++        self.init(id: id, symbol: symbol, name: name, settings: settings, duration: duration, scheduledStartTime: scheduledStartTime)
+     }
+ 
+     public var rawValue: RawValue {
+-        return [
++        var raw: RawValue = [
+             "id": id.uuidString,
+             "symbol": symbol,
+             "name": name,
+             "settings": settings.rawValue,
+             "duration": duration.rawValue
+         ]
++        if let scheduledStartTime = scheduledStartTime {
++            raw["scheduledStartTime"] = scheduledStartTime.rawValue
++        }
++        return raw
++    }
++}
++
++extension TemporaryScheduleOverridePreset.ScheduledStartTime: RawRepresentable {
++    public typealias RawValue = [String: Any]
++
++    public init?(rawValue: RawValue) {
++        guard
++            let hour = Self.integerValue(rawValue["hour"]),
++            let minute = Self.integerValue(rawValue["minute"])
++        else {
++            return nil
++        }
++
++        self.init(hour: hour, minute: minute)
++    }
++
++    init?(storedValue: Any?) {
++        guard let rawValue = storedValue as? RawValue else {
++            return nil
++        }
++        self.init(rawValue: rawValue)
++    }
++
++    public var rawValue: RawValue {
++        return [
++            "hour": hour,
++            "minute": minute
++        ]
++    }
++
++    private static func integerValue(_ value: Any?) -> Int? {
++        switch value {
++        case let int as Int:
++            return int
++        case let number as NSNumber:
++            return number.intValue
++        default:
++            return nil
++        }
+     }
+ }
+ 
+ extension TemporaryScheduleOverridePreset: Codable {
+     private enum CodingKeys: String, CodingKey {
+-        case id, symbol, name, settings, duration
++        case id, symbol, name, settings, duration, scheduledStartTime
+     }
+ 
+     // Newer builds store an optional symbol as {symbolType, tint, value}, where only an emoji
+@@ -93,6 +181,17 @@ extension TemporaryScheduleOverridePreset: Codable {
+                   symbol: symbol,
+                   name: try container.decode(String.self, forKey: .name),
+                   settings: try container.decode(TemporaryScheduleOverrideSettings.self, forKey: .settings),
+-                  duration: try container.decode(TemporaryScheduleOverride.Duration.self, forKey: .duration))
++                  duration: try container.decode(TemporaryScheduleOverride.Duration.self, forKey: .duration),
++                  scheduledStartTime: try container.decodeIfPresent(ScheduledStartTime.self, forKey: .scheduledStartTime))
++    }
++
++    public func encode(to encoder: Encoder) throws {
++        var container = encoder.container(keyedBy: CodingKeys.self)
++        try container.encode(id, forKey: .id)
++        try container.encode(symbol, forKey: .symbol)
++        try container.encode(name, forKey: .name)
++        try container.encode(settings, forKey: .settings)
++        try container.encode(duration, forKey: .duration)
++        try container.encodeIfPresent(scheduledStartTime, forKey: .scheduledStartTime)
+     }
+ }
+diff --git a/LoopKit/LoopKitTests/TemporaryScheduleOverrideTests.swift b/LoopKit/LoopKitTests/TemporaryScheduleOverrideTests.swift
+index afb5d72d..7ebc5353 100644
+--- a/LoopKit/LoopKitTests/TemporaryScheduleOverrideTests.swift
++++ b/LoopKit/LoopKitTests/TemporaryScheduleOverrideTests.swift
+@@ -513,3 +513,180 @@ class TemporaryOverrideEndCodableTests: XCTestCase {
+         let end: End
+     }
+ }
++
++class TemporaryScheduleOverridePresetStartTimeTests: XCTestCase {
++    private var calendar: Calendar!
++
++    override func setUp() {
++        super.setUp()
++        var calendar = Calendar(identifier: .gregorian)
++        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
++        self.calendar = calendar
++    }
++
++    func testResolveFromEveningSelectsTheFollowingMorning() {
++        let now = date(year: 2026, month: 11, day: 29, hour: 21, minute: 0)
++        let resolved = start().resolve(relativeTo: now, calendar: calendar)
++        XCTAssertEqual(resolved, date(year: 2026, month: 11, day: 30, hour: 2, minute: 0))
++    }
++
++    func testResolveAfterMidnightSelectsTheSameMorning() {
++        let now = date(year: 2026, month: 11, day: 30, hour: 1, minute: 0)
++        let resolved = start().resolve(relativeTo: now, calendar: calendar)
++        XCTAssertEqual(resolved, date(year: 2026, month: 11, day: 30, hour: 2, minute: 0))
++    }
++
++    func testResolveAfterTheClockTimeSelectsTheNextDay() {
++        let now = date(year: 2026, month: 11, day: 30, hour: 2, minute: 1)
++        let resolved = start().resolve(relativeTo: now, calendar: calendar)
++        XCTAssertEqual(resolved, date(year: 2026, month: 12, day: 1, hour: 2, minute: 0))
++    }
++
++    func testResolveAtTheExactClockTimeSelectsTheNextDay() {
++        let now = date(year: 2026, month: 11, day: 30, hour: 2, minute: 0)
++        let resolved = start().resolve(relativeTo: now, calendar: calendar)
++        XCTAssertEqual(resolved, date(year: 2026, month: 12, day: 1, hour: 2, minute: 0))
++    }
++
++    func testResolveUsesTheNextValidTimeWhenDaylightSavingSkipsTheClockTime() {
++        var pacific = Calendar(identifier: .gregorian)
++        pacific.timeZone = TimeZone(identifier: "America/Los_Angeles")!
++        // 2026-03-08 02:00 does not exist in Pacific time; clocks jump from 02:00 to 03:00.
++        let now = pacific.date(from: DateComponents(year: 2026, month: 3, day: 8, hour: 1, minute: 0))!
++        let resolved = TemporaryScheduleOverridePreset.ScheduledStartTime(hour: 2, minute: 30).resolve(relativeTo: now, calendar: pacific)
++        let resolvedComponents = pacific.dateComponents([.year, .month, .day, .hour, .minute], from: resolved)
++        XCTAssertEqual(resolvedComponents.year, 2026)
++        XCTAssertEqual(resolvedComponents.month, 3)
++        XCTAssertEqual(resolvedComponents.day, 8)
++        XCTAssertEqual(resolvedComponents.hour, 3)
++        XCTAssertEqual(resolvedComponents.minute, 0)
++    }
++
++    func testCreateOverrideUsesTheSavedStartWhenNoExplicitDateIsPassed() {
++        let now = date(year: 2026, month: 11, day: 29, hour: 21, minute: 0)
++        let preset = preset(scheduledStartTime: start())
++        let override = preset.createOverride(enactTrigger: .local, now: now, calendar: calendar)
++        XCTAssertEqual(override.startDate, date(year: 2026, month: 11, day: 30, hour: 2, minute: 0))
++        XCTAssertEqual(override.enactTrigger, .local)
++        XCTAssertEqual(override.duration, preset.duration)
++    }
++
++    func testCreateOverrideKeepsAnExplicitStartDate() {
++        let explicit = date(year: 2026, month: 11, day: 29, hour: 22, minute: 15)
++        let preset = preset(scheduledStartTime: start())
++        let override = preset.createOverride(enactTrigger: .remote("127.0.0.1"), beginningAt: explicit, now: explicit, calendar: calendar)
++        XCTAssertEqual(override.startDate, explicit)
++    }
++
++    func testCreateOverrideWithoutASavedStartBeginsAtNow() {
++        let now = date(year: 2026, month: 11, day: 29, hour: 21, minute: 0)
++        let preset = preset(scheduledStartTime: nil)
++        let override = preset.createOverride(enactTrigger: .remote("Siri"), now: now, calendar: calendar)
++        XCTAssertEqual(override.startDate, now)
++    }
++
++    func testCodableDecodesANewerEmojiSymbolWithoutAScheduledStart() throws {
++        let newerSymbol = """
++        {
++          "duration" : "indefinite",
++          "id" : "238E41EA-9576-4981-A1A4-51E10228584F",
++          "name" : "Rocket",
++          "settings" : {
++            "targetRangeInMgdl" : {
++              "maxValue" : 100,
++              "minValue" : 90
++            }
++          },
++          "symbol" : {
++            "symbolType" : "emoji",
++            "value" : "🚀"
++          }
++        }
++        """
++        let decoded = try JSONDecoder().decode(TemporaryScheduleOverridePreset.self, from: Data(newerSymbol.utf8))
++        XCTAssertEqual(decoded.symbol, "🚀")
++        XCTAssertNil(decoded.scheduledStartTime)
++    }
++
++    func testCodableOmitsAMissingStartAndDecodesLegacyPresets() throws {
++        let legacy = """
++        {
++          "duration" : "indefinite",
++          "id" : "238E41EA-9576-4981-A1A4-51E10228584F",
++          "name" : "Rocket",
++          "settings" : {
++            "targetRangeInMgdl" : {
++              "maxValue" : 100,
++              "minValue" : 90
++            }
++          },
++          "symbol" : "🚀"
++        }
++        """
++        let decoded = try JSONDecoder().decode(TemporaryScheduleOverridePreset.self, from: Data(legacy.utf8))
++        XCTAssertNil(decoded.scheduledStartTime)
++        XCTAssertEqual(decoded.name, "Rocket")
++
++        let encoded = try JSONEncoder().encode(decoded)
++        let object = try JSONSerialization.jsonObject(with: encoded) as? [String: Any]
++        XCTAssertNil(object?["scheduledStartTime"])
++    }
++
++    func testCodableRoundTripsASavedStartTime() throws {
++        let original = preset(scheduledStartTime: start())
++        let data = try JSONEncoder().encode(original)
++        let decoded = try JSONDecoder().decode(TemporaryScheduleOverridePreset.self, from: data)
++        XCTAssertEqual(decoded, original)
++        XCTAssertEqual(decoded.scheduledStartTime, start())
++    }
++
++    func testRawRepresentableRoundTripsAndIgnoresAMissingStart() {
++        let original = preset(scheduledStartTime: start())
++        let decoded = TemporaryScheduleOverridePreset(rawValue: original.rawValue)
++        XCTAssertEqual(decoded, original)
++
++        var legacy = preset(scheduledStartTime: nil).rawValue
++        legacy.removeValue(forKey: "scheduledStartTime")
++        let legacyPreset = TemporaryScheduleOverridePreset(rawValue: legacy)
++        XCTAssertEqual(legacyPreset?.scheduledStartTime, nil)
++        XCTAssertEqual(legacyPreset?.name, original.name)
++    }
++
++    func testRawRepresentableAcceptsNumericStartComponents() {
++        var raw = preset(scheduledStartTime: nil).rawValue
++        raw["scheduledStartTime"] = [
++            "hour": NSNumber(value: 2),
++            "minute": NSNumber(value: 0)
++        ]
++        let decoded = TemporaryScheduleOverridePreset(rawValue: raw)
++        XCTAssertEqual(decoded?.scheduledStartTime, start())
++    }
++
++    private func start() -> TemporaryScheduleOverridePreset.ScheduledStartTime {
++        TemporaryScheduleOverridePreset.ScheduledStartTime(hour: 2, minute: 0)
++    }
++
++    private func preset(scheduledStartTime: TemporaryScheduleOverridePreset.ScheduledStartTime?) -> TemporaryScheduleOverridePreset {
++        TemporaryScheduleOverridePreset(
++            id: UUID(uuidString: "238E41EA-9576-4981-A1A4-51E10228584F")!,
++            symbol: "🏃",
++            name: "Early Workout",
++            settings: TemporaryScheduleOverrideSettings(unit: .milligramsPerDeciliter, targetRange: DoubleRange(minValue: 140, maxValue: 160)),
++            duration: .finite(.hours(2)),
++            scheduledStartTime: scheduledStartTime
++        )
++    }
++
++    private func date(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
++        var components = DateComponents()
++        components.calendar = calendar
++        components.timeZone = calendar.timeZone
++        components.year = year
++        components.month = month
++        components.day = day
++        components.hour = hour
++        components.minute = minute
++        components.second = 0
++        return components.date!
++    }
++}
+diff --git a/LoopKit/LoopKitUI/View Controllers/AddEditOverrideTableViewController.swift b/LoopKit/LoopKitUI/View Controllers/AddEditOverrideTableViewController.swift
+index 58e948f8..f64519a0 100644
+--- a/LoopKit/LoopKitUI/View Controllers/AddEditOverrideTableViewController.swift	
++++ b/LoopKit/LoopKitUI/View Controllers/AddEditOverrideTableViewController.swift	
+@@ -55,12 +55,22 @@ public final class AddEditOverrideTableViewController: UITableViewController {
+                 name = nil
+                 targetRange = nil
+                 insulinNeedsScaleFactor = 1.0
++                scheduledStartTime = nil
+                 duration = .finite(.defaultOverrideDuration)
+-            case .editPreset(let preset), .customizePresetOverride(let preset):
++            case .editPreset(let preset):
+                 symbol = preset.symbol
+                 name = preset.name
+                 configure(with: preset.settings)
+                 duration = preset.duration
++                scheduledStartTime = preset.scheduledStartTime
++            case .customizePresetOverride(let preset):
++                symbol = preset.symbol
++                name = preset.name
++                configure(with: preset.settings)
++                duration = preset.duration
++                if let scheduledStartTime = preset.scheduledStartTime {
++                    startDate = scheduledStartTime.resolve()
++                }
+             case .customOverride:
+                 symbol = nil
+                 name = nil
+@@ -115,6 +125,8 @@ public final class AddEditOverrideTableViewController: UITableViewController {
+ 
+     private var startDate = Date()
+ 
++    private var scheduledStartTime: TemporaryScheduleOverridePreset.ScheduledStartTime?
++
+     private var duration: TemporaryScheduleOverride.Duration = .finite(.defaultOverrideDuration)
+     
+     private var enactTrigger: TemporaryScheduleOverride.EnactTrigger = .local
+@@ -177,6 +189,8 @@ public final class AddEditOverrideTableViewController: UITableViewController {
+         case name
+         case insulinNeeds
+         case targetRange
++        case scheduledStartEnabled
++        case scheduledStartTime
+         case startDate
+         case endDate
+         case durationFiniteness
+@@ -186,7 +200,11 @@ public final class AddEditOverrideTableViewController: UITableViewController {
+     private var propertyRows: [PropertyRow] {
+         var rows: [PropertyRow] = {
+             if isConfiguringPreset {
+-                return [.symbol, .name, .insulinNeeds, .targetRange, .durationFiniteness]
++                var presetRows: [PropertyRow] = [.symbol, .name, .insulinNeeds, .targetRange, .scheduledStartEnabled, .durationFiniteness]
++                if scheduledStartTime != nil {
++                    presetRows.append(.scheduledStartTime)
++                }
++                return presetRows
+             } else if case let .viewOverride(override) = inputMode, override.hasFinished() {
+                 return [.insulinNeeds, .targetRange, .startDate, .endDate]
+             } else {
+@@ -275,6 +293,24 @@ public final class AddEditOverrideTableViewController: UITableViewController {
+                 cell.unitLabel.text = quantityFormatter.localizedUnitStringWithPlurality()
+                 cell.delegate = self
+                 return cell
++            case .scheduledStartEnabled:
++                let cell = tableView.dequeueReusableCell(withIdentifier: SwitchTableViewCell.className, for: indexPath) as! SwitchTableViewCell
++                cell.selectionStyle = .none
++                cell.textLabel?.text = LocalizedString("Schedule Start Time", comment: "The text for saving a clock time that a preset enables at")
++                cell.switch?.isOn = scheduledStartTime != nil
++                cell.switch?.addTarget(self, action: #selector(scheduledStartSwitchChanged), for: .valueChanged)
++                return cell
++            case .scheduledStartTime:
++                let cell = tableView.dequeueReusableCell(withIdentifier: DateAndDurationTableViewCell.className, for: indexPath) as! DateAndDurationTableViewCell
++                cell.titleLabel.text = LocalizedString("Start Time", comment: "The text for the saved preset start clock time")
++                cell.datePicker.minimumDate = nil
++                cell.datePicker.maximumDate = nil
++                cell.datePicker.datePickerMode = .time
++                cell.datePicker.preferredDatePickerStyle = .wheels
++                cell.datePicker.minuteInterval = 1
++                cell.date = date(for: scheduledStartTime)
++                cell.delegate = self
++                return cell
+             case .startDate:
+                 let cell = tableView.dequeueReusableCell(withIdentifier: DateAndDurationTableViewCell.className, for: indexPath) as! DateAndDurationTableViewCell
+                 cell.titleLabel.text = LocalizedString("Start Time", comment: "The text for the custom preset start time")
+@@ -335,6 +371,41 @@ public final class AddEditOverrideTableViewController: UITableViewController {
+         }
+     }
+ 
++    @objc private func scheduledStartSwitchChanged(_ sender: UISwitch) {
++        if sender.isOn {
++            enableScheduledStart()
++        } else {
++            disableScheduledStart()
++        }
++    }
++
++    private func enableScheduledStart() {
++        guard scheduledStartTime == nil else {
++            return
++        }
++
++        let components = Calendar.current.dateComponents([.hour, .minute], from: Date())
++        scheduledStartTime = TemporaryScheduleOverridePreset.ScheduledStartTime(hour: components.hour ?? 0, minute: components.minute ?? 0)
++        tableView.reloadSections(IndexSet(integer: Section.properties.rawValue), with: .automatic)
++    }
++
++    private func disableScheduledStart() {
++        guard scheduledStartTime != nil else {
++            return
++        }
++        scheduledStartTime = nil
++        tableView.reloadSections(IndexSet(integer: Section.properties.rawValue), with: .automatic)
++    }
++
++    private func date(for scheduledStartTime: TemporaryScheduleOverridePreset.ScheduledStartTime?) -> Date {
++        let calendar = Calendar.current
++        var components = calendar.dateComponents([.year, .month, .day], from: Date())
++        components.hour = scheduledStartTime?.hour ?? 0
++        components.minute = scheduledStartTime?.minute ?? 0
++        components.second = 0
++        return calendar.date(from: components) ?? Date()
++    }
++
+     @objc private func durationFinitenessChanged(_ sender: UISwitch) {
+         if sender.isOn {
+             setDurationIndefinite()
+@@ -390,6 +461,11 @@ public final class AddEditOverrideTableViewController: UITableViewController {
+         }
+ 
+         switch inputMode {
++        case .newPreset, .editPreset:
++            guard scheduledStartTime != nil else {
++                return nil
++            }
++            return LocalizedString("Enabling this preset schedules it for the next time this clock time occurs.", comment: "Footer text for a preset with a saved start clock time")
+         case .customizePresetOverride(let preset):
+             return String(format: LocalizedString("Changes will only apply this time you enable the preset. The default settings of %@ will not be affected.", comment: "Footer text for customizing from a preset (1: preset name)"), preset.name)
+         case .editOverride(let override):
+@@ -520,7 +596,7 @@ extension AddEditOverrideTableViewController {
+             id = UUID()
+         }
+ 
+-        return TemporaryScheduleOverridePreset(id: id, symbol: symbol, name: name, settings: settings, duration: duration)
++        return TemporaryScheduleOverridePreset(id: id, symbol: symbol, name: name, settings: settings, duration: duration, scheduledStartTime: scheduledStartTime)
+     }
+ 
+     private var configuredOverride: TemporaryScheduleOverride? {
+@@ -671,6 +747,11 @@ extension AddEditOverrideTableViewController: DatePickerTableViewCellDelegate {
+         switch propertyRow(for: indexPath) {
+         case .startDate:
+             startDate = cell.date
++        case .scheduledStartTime:
++            let components = Calendar.current.dateComponents([.hour, .minute], from: cell.date)
++            if let hour = components.hour, let minute = components.minute {
++                scheduledStartTime = TemporaryScheduleOverridePreset.ScheduledStartTime(hour: hour, minute: minute)
++            }
+         case .duration:
+             duration = .finite(cell.duration)
+         default:
+diff --git a/LoopKit/LoopKitUI/View Controllers/OverrideSelectionViewController.swift b/LoopKit/LoopKitUI/View Controllers/OverrideSelectionViewController.swift
+index 956d14e7..65a79ac3 100644
+--- a/LoopKit/LoopKitUI/View Controllers/OverrideSelectionViewController.swift	
++++ b/LoopKit/LoopKitUI/View Controllers/OverrideSelectionViewController.swift	
+@@ -181,7 +181,7 @@ public final class OverrideSelectionViewController: UICollectionViewController,
+                 cell.nameLabel.text = customName
+             }
+ 
+-            cell.startTimeLabel.text = DateFormatter.localizedString(from: override.startDate, dateStyle: .none, timeStyle: .short)
++            cell.startTimeLabel.text = startTimeText(for: override.startDate)
+             configure(cell, with: override.settings, duration: override.duration)
+             cell.scheduleButton.isHidden = true
+             if isEditingPresets {
+@@ -194,6 +194,11 @@ public final class OverrideSelectionViewController: UICollectionViewController,
+             cell.delegate = self
+             cell.symbolLabel.text = preset.symbol
+             cell.nameLabel.text = preset.name
++            if let scheduledStartTime = preset.scheduledStartTime {
++                cell.startTimeLabel.text = String(format: LocalizedString("Starts at %@", comment: "Preset cell subtitle for a saved start clock time"), scheduledStartTime.localizedTimeString())
++            } else {
++                cell.startTimeLabel.text = nil
++            }
+             configure(cell, with: preset.settings, duration: preset.duration)
+             if isEditingPresets {
+                 cell.configureForEditing(animated: false)
+@@ -220,6 +225,17 @@ public final class OverrideSelectionViewController: UICollectionViewController,
+         }
+     }
+ 
++    private func startTimeText(for date: Date) -> String {
++        let timeText = DateFormatter.localizedString(from: date, dateStyle: .none, timeStyle: .short)
++        if Calendar.current.isDateInToday(date) {
++            return timeText
++        } else if Calendar.current.isDateInTomorrow(date) {
++            return String(format: LocalizedString("tomorrow %@", comment: "A start time on the next calendar day (1: time)"), timeText)
++        } else {
++            return DateFormatter.localizedString(from: date, dateStyle: .medium, timeStyle: .short)
++        }
++    }
++
+     private func configure(_ cell: OverridePresetCollectionViewCell, with settings: TemporaryScheduleOverrideSettings, duration: TemporaryScheduleOverride.Duration) {
+         if let targetRange = settings.targetRange {
+             cell.targetRangeLabel.text = makeTargetRangeText(from: targetRange)
