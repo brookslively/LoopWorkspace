@@ -1,0 +1,925 @@
+# Workday supply reminder when a CGM or pump hard-stop falls during work hours.
+# Target submodule pins (LoopWorkspace v3.14.13):
+#   Loop 813f07cb18bf0d31c2dbd720b68703e454d9691e
+#   LoopKit a7b43f4d8e3cfcafe287c96303be13aff23492cd
+#   CGMBLEKit 776543fca902ad74e3a068a3ec402d62d716a322
+#   G7SensorKit a03a29592c6b5b9f5ad8a162375c58d263c6a111
+#   LibreTransmitter 41105123c3c4fb5c55ce89a38630cea2f8f7a17a
+#   OmnipodKit 8df3d7bea37dead538acba735901cebd29f0f668
+#   MedtrumKit 043bcec5b5656dddcd6273a85a1b4577703c631b
+diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
+index f9e6271..81a28e5 100644
+--- a/Loop/Loop.xcodeproj/project.pbxproj
++++ b/Loop/Loop.xcodeproj/project.pbxproj
+@@ -178,6 +178,8 @@
+ 		43C05CC721EC2ABC006FB252 /* IdentifiableClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434FF1E91CF26C29000DB779 /* IdentifiableClass.swift */; };
+ 		43C05CC821EC2ABC006FB252 /* IdentifiableClass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434FF1E91CF26C29000DB779 /* IdentifiableClass.swift */; };
+ 		43C0944A1CACCC73001F6403 /* NotificationManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C094491CACCC73001F6403 /* NotificationManager.swift */; };
++		A2C960012C96000200A2C962 /* WorkdaySupplyReminder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C960012C96000100A2C961 /* WorkdaySupplyReminder.swift */; };
++		A2C960012C96000400A2C964 /* WorkdaySupplyReminderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2C960012C96000300A2C963 /* WorkdaySupplyReminderTests.swift */; };
+ 		43C2FAE11EB656A500364AFF /* GlucoseEffectVelocity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C2FAE01EB656A500364AFF /* GlucoseEffectVelocity.swift */; };
+ 		43C513191E864C4E001547C7 /* GlucoseRangeSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43C513181E864C4E001547C7 /* GlucoseRangeSchedule.swift */; };
+ 		43CB2B2B1D924D450079823D /* WCSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43CB2B2A1D924D450079823D /* WCSession.swift */; };
+@@ -917,6 +919,8 @@
+ 		43C05CC121EC06E4006FB252 /* LessonConfigurationViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LessonConfigurationViewController.swift; sourceTree = "<group>"; };
+ 		43C05CC921EC382B006FB252 /* NumberEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NumberEntry.swift; sourceTree = "<group>"; };
+ 		43C094491CACCC73001F6403 /* NotificationManager.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = NotificationManager.swift; sourceTree = "<group>"; };
++		A2C960012C96000100A2C961 /* WorkdaySupplyReminder.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WorkdaySupplyReminder.swift; sourceTree = "<group>"; };
++		A2C960012C96000300A2C963 /* WorkdaySupplyReminderTests.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = WorkdaySupplyReminderTests.swift; sourceTree = "<group>"; };
+ 		43C246A71D89990F0031F8D1 /* Crypto.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; path = Crypto.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+ 		43C2FAE01EB656A500364AFF /* GlucoseEffectVelocity.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = GlucoseEffectVelocity.swift; sourceTree = "<group>"; };
+ 		43C3B6F620BBCAA30026CAFA /* PumpManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PumpManager.swift; sourceTree = "<group>"; };
+@@ -1561,6 +1565,7 @@
+ 			children = (
+ 				1DA7A84024476E98008257F0 /* Alerts */,
+ 				C16575722538AFF6004AE16E /* CGMStalenessMonitorTests.swift */,
++				A2C960012C96000300A2C963 /* WorkdaySupplyReminderTests.swift */,
+ 				A91E4C2224F86F1000BE9213 /* CriticalEventLogExportManagerTests.swift */,
+ 				C16B983F26B4898800256B05 /* DoseEnactorTests.swift */,
+ 				E9C58A7124DB489100487A17 /* LoopDataManagerTests.swift */,
+@@ -2020,6 +2025,7 @@
+ 				A9D5C5B525DC6C6A00534873 /* LoopAppManager.swift */,
+ 				43A567681C94880B00334FAC /* LoopDataManager.swift */,
+ 				43C094491CACCC73001F6403 /* NotificationManager.swift */,
++				A2C960012C96000100A2C961 /* WorkdaySupplyReminder.swift */,
+ 				A97F250725E056D500F0EE19 /* OnboardingManager.swift */,
+ 				432E73CA1D24B3D6009AD15D /* RemoteDataServicesManager.swift */,
+ 				B4D904402AA8989100CBD826 /* StatefulPluginManager.swift */,
+@@ -3464,6 +3470,7 @@
+ 				1DB1065124467E18005542BD /* AlertManager.swift in Sources */,
+ 				1D9650C82523FBA100A1370B /* DeviceDataManager+BolusEntryViewModelDelegate.swift in Sources */,
+ 				43C0944A1CACCC73001F6403 /* NotificationManager.swift in Sources */,
++				A2C960012C96000200A2C962 /* WorkdaySupplyReminder.swift in Sources */,
+ 				149A28E42A8A63A700052EDF /* FavoriteFoodDetailView.swift in Sources */,
+ 				1DDE274024AEA4F200796622 /* NotificationsCriticalAlertPermissionsView.swift in Sources */,
+ 				A9A056B524B94123007CF06D /* CriticalEventLogExportViewModel.swift in Sources */,
+@@ -3735,6 +3742,7 @@
+ 				A963B27A252CEBAE0062AA12 /* SetBolusUserInfoTests.swift in Sources */,
+ 				A9DFAFB524F048A000950D1E /* WatchHistoricalCarbsTests.swift in Sources */,
+ 				C16575732538AFF6004AE16E /* CGMStalenessMonitorTests.swift in Sources */,
++				A2C960012C96000400A2C964 /* WorkdaySupplyReminderTests.swift in Sources */,
+ 				1DA7A84424477698008257F0 /* InAppModalAlertSchedulerTests.swift in Sources */,
+ 				1D70C40126EC0F9D00C62570 /* SupportManagerTests.swift in Sources */,
+ 				E93E86A824DDCC4400FF40C8 /* MockDoseStore.swift in Sources */,
+diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
+index cabca1e..088b4a5 100644
+--- a/Loop/Loop/Managers/DeviceDataManager.swift
++++ b/Loop/Loop/Managers/DeviceDataManager.swift
+@@ -110,6 +110,7 @@ final class DeviceDataManager {
+             NotificationCenter.default.post(name: .CGMManagerChanged, object: self, userInfo: nil)
+             rawCGMManager = cgmManager?.rawValue
+             UserDefaults.appGroup?.clearLegacyCGMManagerRawValue()
++            refreshWorkdaySupplyReminders()
+         }
+     }
+ 
+@@ -141,6 +142,7 @@ final class DeviceDataManager {
+ 
+             rawPumpManager = pumpManager?.rawValue
+             UserDefaults.appGroup?.clearLegacyPumpManagerRawValue()
++            refreshWorkdaySupplyReminders()
+         }
+     }
+ 
+@@ -229,6 +231,8 @@ final class DeviceDataManager {
+ 
+     private var trustedTimeChecker: TrustedTimeChecker
+ 
++    private var appliedWorkdaySupplyReminderPlan: WorkdaySupplyReminderScheduler.Plan?
++
+     // MARK: - WatchKit
+ 
+     private var watchManager: WatchDataManager!
+@@ -463,6 +467,13 @@ final class DeviceDataManager {
+             .assign(to: \.automaticDosingStatus.isAutomaticDosingAllowed, on: self)
+             .store(in: &cancellables)
+ 
++        NotificationCenter.default.addObserver(forName: LoopDataManager.LoopCompleted, object: nil, queue: .main) { [weak self] _ in
++            self?.refreshWorkdaySupplyReminders()
++        }
++        NotificationCenter.default.addObserver(forName: .workdaySupplyReminderSettingsChanged, object: nil, queue: .main) { [weak self] _ in
++            self?.refreshWorkdaySupplyReminders()
++        }
++
+         NotificationCenter.default.addObserver(forName: .HealthStorePreferredGlucoseUnitDidChange, object: healthStore, queue: nil) { [weak self] _ in
+             guard let self else {
+                 return
+@@ -475,6 +486,8 @@ final class DeviceDataManager {
+                 }
+             }
+         }
++
++        refreshWorkdaySupplyReminders()
+     }
+ 
+     var availablePumpManagers: [PumpManagerDescriptor] {
+@@ -935,6 +948,30 @@ extension DeviceDataManager {
+ 
+     func didBecomeActive() {
+         updatePumpManagerBLEHeartbeatPreference()
++        appliedWorkdaySupplyReminderPlan = nil
++        refreshWorkdaySupplyReminders()
++    }
++
++    func refreshWorkdaySupplyReminders() {
++        let refresh = {
++            let plan = WorkdaySupplyReminderScheduler.plan(
++                cgmName: self.cgmManager?.localizedTitle,
++                cgmEnd: self.cgmManager?.therapyEndDate,
++                pumpName: self.pumpManager?.localizedTitle,
++                pumpEnd: self.pumpManager?.therapyEndDate,
++                settings: UserDefaults.standard.workdaySupplyReminderSettings
++            )
++            guard plan != self.appliedWorkdaySupplyReminderPlan else {
++                return
++            }
++            self.appliedWorkdaySupplyReminderPlan = plan
++            WorkdaySupplyReminderScheduler.apply(plan)
++        }
++        if Thread.isMainThread {
++            refresh()
++        } else {
++            DispatchQueue.main.async(execute: refresh)
++        }
+     }
+ 
+     func updatePumpManagerBLEHeartbeatPreference() {
+@@ -1051,6 +1088,9 @@ extension DeviceDataManager: CGMManagerDelegate {
+     func cgmManagerDidUpdateState(_ manager: CGMManager) {
+         dispatchPrecondition(condition: .onQueue(queue))
+         rawCGMManager = manager.rawValue
++        DispatchQueue.main.async {
++            self.refreshWorkdaySupplyReminders()
++        }
+     }
+ 
+     func credentialStoragePrefix(for manager: CGMManager) -> String {
+@@ -1104,6 +1144,9 @@ extension DeviceDataManager: PumpManagerDelegate {
+         log.default("PumpManager:%{public}@ did update state", String(describing: type(of: pumpManager)))
+ 
+         rawPumpManager = pumpManager.rawValue
++        DispatchQueue.main.async {
++            self.refreshWorkdaySupplyReminders()
++        }
+     }
+     
+     func pumpManager(_ pumpManager: PumpManager, didRequestBasalRateScheduleChange basalRateSchedule: BasalRateSchedule, completion: @escaping (Error?) -> Void) {
+diff --git a/Loop/Loop/Managers/WorkdaySupplyReminder.swift b/Loop/Loop/Managers/WorkdaySupplyReminder.swift
+new file mode 100644
+index 0000000..e930958
+--- /dev/null
++++ b/Loop/Loop/Managers/WorkdaySupplyReminder.swift
+@@ -0,0 +1,264 @@
++//
++//  WorkdaySupplyReminder.swift
++//  Loop
++//
++//  Reminds the user, on a workday morning, when a CGM or pump will stop during work hours.
++//
++
++import Foundation
++import UserNotifications
++
++/// A clock time in the phone's current calendar, without a date.
++struct WorkdayClockTime: Equatable, Codable {
++    var hour: Int
++    var minute: Int
++
++    init(hour: Int, minute: Int) {
++        self.hour = hour
++        self.minute = minute
++    }
++
++    init(pickerDate: Date, calendar: Calendar = .current) {
++        let components = calendar.dateComponents([.hour, .minute], from: pickerDate)
++        self.hour = components.hour ?? 0
++        self.minute = components.minute ?? 0
++    }
++
++    /// A date the time pickers can bind to. The day is arbitrary.
++    func pickerDate(calendar: Calendar = .current) -> Date {
++        var components = calendar.dateComponents([.year, .month, .day], from: Date(timeIntervalSinceReferenceDate: 0))
++        components.hour = hour
++        components.minute = minute
++        components.second = 0
++        return calendar.date(from: components) ?? Date(timeIntervalSinceReferenceDate: 0)
++    }
++}
++
++struct WorkdaySupplyReminderSettings: Equatable, Codable {
++    var enabled: Bool
++    var workStart: WorkdayClockTime
++    var workEnd: WorkdayClockTime
++    var reminderTime: WorkdayClockTime
++
++    static let `default` = WorkdaySupplyReminderSettings(
++        enabled: false,
++        workStart: WorkdayClockTime(hour: 7, minute: 0),
++        workEnd: WorkdayClockTime(hour: 18, minute: 0),
++        reminderTime: WorkdayClockTime(hour: 7, minute: 0)
++    )
++}
++
++extension UserDefaults {
++    private static let workdaySupplyReminderSettingsKey = "com.loopkit.Loop.WorkdaySupplyReminderSettings"
++
++    var workdaySupplyReminderSettings: WorkdaySupplyReminderSettings {
++        get {
++            guard let data = data(forKey: Self.workdaySupplyReminderSettingsKey),
++                  let settings = try? JSONDecoder().decode(WorkdaySupplyReminderSettings.self, from: data) else {
++                return .default
++            }
++            return settings
++        }
++        set {
++            if let data = try? JSONEncoder().encode(newValue) {
++                set(data, forKey: Self.workdaySupplyReminderSettingsKey)
++            }
++        }
++    }
++}
++
++extension Notification.Name {
++    static let workdaySupplyReminderSettingsChanged = Notification.Name("com.loopkit.Loop.WorkdaySupplyReminderSettingsChanged")
++}
++
++enum WorkdaySupplyDeviceKind: Equatable {
++    case cgm
++    case pump
++
++    var notificationIdentifier: String {
++        switch self {
++        case .cgm:
++            return "com.loopkit.Loop.WorkdaySupplyReminder.cgm"
++        case .pump:
++            return "com.loopkit.Loop.WorkdaySupplyReminder.pump"
++        }
++    }
++
++    func notificationBody(deviceName: String, end: Date, calendar: Calendar) -> String {
++        let formatter = DateFormatter()
++        formatter.locale = calendar.locale ?? .current
++        formatter.timeZone = calendar.timeZone
++        formatter.dateStyle = .none
++        formatter.timeStyle = .short
++        let timeText = formatter.string(from: end)
++
++        switch self {
++        case .cgm:
++            return String(format: NSLocalizedString("Your %1$@ stops at %2$@ today. Grab a new sensor before you leave.", comment: "Workday supply reminder for a CGM (1: device name) (2: local stop time)"), deviceName, timeText)
++        case .pump:
++            return String(format: NSLocalizedString("Your %1$@ stops at %2$@ today. Grab supplies before you leave.", comment: "Workday supply reminder for a pump (1: device name) (2: local stop time)"), deviceName, timeText)
++        }
++    }
++}
++
++/// Decides whether a device end date should produce a workday-morning reminder, and schedules it.
++enum WorkdaySupplyReminderScheduler {
++    struct ScheduledReminder: Equatable {
++        var identifier: String
++        var fireDate: Date
++        var body: String
++    }
++
++    struct Plan: Equatable {
++        var cgm: ScheduledReminder?
++        var pump: ScheduledReminder?
++
++        static let empty = Plan(cgm: nil, pump: nil)
++    }
++
++    /// The reminder time on the calendar day `end` falls on, or nil when no reminder should be sent.
++    ///
++    /// A reminder is sent only when all of the following are true:
++    /// - the setting is on and `end` is still in the future
++    /// - `end` is on a Monday–Friday (Gregorian weekday; Sunday is 1)
++    /// - `end` is inside that day's work window, including the start and end clock times
++    /// - that day's reminder clock time is still strictly in the future
++    ///
++    /// A reminder time that has already passed stays silent. The function never returns "now"
++    /// as a late or immediate notification. A device that ends outside work hours, overnight,
++    /// or on a weekend does not produce a reminder.
++    static func fireDate(
++        for end: Date?,
++        settings: WorkdaySupplyReminderSettings,
++        now: Date,
++        calendar: Calendar
++    ) -> Date? {
++        guard settings.enabled, let end, end > now else {
++            return nil
++        }
++
++        // Gregorian weekday numbers are fixed: 1 is Sunday, regardless of `firstWeekday`.
++        let weekday = calendar.component(.weekday, from: end)
++        guard (2...6).contains(weekday) else {
++            return nil
++        }
++
++        guard let workStart = clockDate(settings.workStart, on: end, calendar: calendar),
++              let workEnd = clockDate(settings.workEnd, on: end, calendar: calendar),
++              workStart < workEnd,
++              end >= workStart,
++              end <= workEnd else {
++            return nil
++        }
++
++        guard let reminder = clockDate(settings.reminderTime, on: end, calendar: calendar),
++              reminder > now else {
++            return nil
++        }
++
++        return reminder
++    }
++
++    /// The clock time on the calendar day of `day`.
++    ///
++    /// A civil time that does not exist (a daylight-saving spring-forward gap) moves forward
++    /// to the next valid time on that same day. A repeated time (a fall-back) uses the
++    /// calendar's own resolution of that clock time. Returns nil when the resolved time
++    /// is not on the same calendar day.
++    static func clockDate(_ time: WorkdayClockTime, on day: Date, calendar: Calendar) -> Date? {
++        var components = calendar.dateComponents([.year, .month, .day], from: day)
++        components.hour = time.hour
++        components.minute = time.minute
++        components.second = 0
++
++        if let exact = calendar.date(from: components),
++           calendar.isDate(exact, inSameDayAs: day) {
++            let resolved = calendar.dateComponents([.hour, .minute], from: exact)
++            if resolved.hour == time.hour && resolved.minute == time.minute {
++                return exact
++            }
++        }
++
++        guard let startOfDay = calendar.date(from: calendar.dateComponents([.year, .month, .day], from: day)) else {
++            return nil
++        }
++        var match = DateComponents()
++        match.hour = time.hour
++        match.minute = time.minute
++        match.second = 0
++        guard let next = calendar.nextDate(after: startOfDay.addingTimeInterval(-1), matching: match, matchingPolicy: .nextTime),
++              calendar.isDate(next, inSameDayAs: day) else {
++            return nil
++        }
++        return next
++    }
++
++    static func plan(
++        cgmName: String?,
++        cgmEnd: Date?,
++        pumpName: String?,
++        pumpEnd: Date?,
++        settings: WorkdaySupplyReminderSettings,
++        now: Date = Date(),
++        calendar: Calendar = .current
++    ) -> Plan {
++        Plan(
++            cgm: scheduledReminder(kind: .cgm, deviceName: cgmName, end: cgmEnd, settings: settings, now: now, calendar: calendar),
++            pump: scheduledReminder(kind: .pump, deviceName: pumpName, end: pumpEnd, settings: settings, now: now, calendar: calendar)
++        )
++    }
++
++    static func apply(_ plan: Plan, center: UNUserNotificationCenter = .current(), calendar: Calendar = .current) {
++        var identifiersToRemove: [String] = []
++        if plan.cgm == nil {
++            identifiersToRemove.append(WorkdaySupplyDeviceKind.cgm.notificationIdentifier)
++        }
++        if plan.pump == nil {
++            identifiersToRemove.append(WorkdaySupplyDeviceKind.pump.notificationIdentifier)
++        }
++        if !identifiersToRemove.isEmpty {
++            center.removePendingNotificationRequests(withIdentifiers: identifiersToRemove)
++        }
++
++        if let cgm = plan.cgm {
++            center.add(request(for: cgm, calendar: calendar))
++        }
++        if let pump = plan.pump {
++            center.add(request(for: pump, calendar: calendar))
++        }
++    }
++
++    private static func scheduledReminder(
++        kind: WorkdaySupplyDeviceKind,
++        deviceName: String?,
++        end: Date?,
++        settings: WorkdaySupplyReminderSettings,
++        now: Date,
++        calendar: Calendar
++    ) -> ScheduledReminder? {
++        guard let deviceName, !deviceName.isEmpty, let end,
++              let fireDate = fireDate(for: end, settings: settings, now: now, calendar: calendar) else {
++            return nil
++        }
++        return ScheduledReminder(
++            identifier: kind.notificationIdentifier,
++            fireDate: fireDate,
++            body: kind.notificationBody(deviceName: deviceName, end: end, calendar: calendar)
++        )
++    }
++
++    private static func request(for reminder: ScheduledReminder, calendar: Calendar) -> UNNotificationRequest {
++        let content = UNMutableNotificationContent()
++        content.title = NSLocalizedString("Workday supply reminder", comment: "Title for the reminder to bring CGM or pump supplies")
++        content.body = reminder.body
++        content.sound = .default
++        content.interruptionLevel = .timeSensitive
++        content.threadIdentifier = reminder.identifier
++
++        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.fireDate)
++        components.second = 0
++        // No time zone: the trigger follows the phone's current local time.
++        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
++        return UNNotificationRequest(identifier: reminder.identifier, content: content, trigger: trigger)
++    }
++}
+diff --git a/Loop/Loop/Views/AlertManagementView.swift b/Loop/Loop/Views/AlertManagementView.swift
+index 94e542a..0b8d0a8 100644
+--- a/Loop/Loop/Views/AlertManagementView.swift
++++ b/Loop/Loop/Views/AlertManagementView.swift
+@@ -21,6 +21,7 @@ struct AlertManagementView: View {
+ 
+     @State private var showMuteAlertOptions: Bool = false
+     @State private var showHowMuteAlertWork: Bool = false
++    @State private var workdaySupplySettings = UserDefaults.standard.workdaySupplyReminderSettings
+ 
+     private var formatter: DateComponentsFormatter = {
+         let formatter = DateComponentsFormatter()
+@@ -65,6 +66,7 @@ struct AlertManagementView: View {
+     var body: some View {
+         List {
+             alertPermissionsSection
++            workdaySupplyReminderSection
+             if FeatureFlags.criticalAlertsEnabled {
+                 muteAlertsSection
+             }
+@@ -244,6 +246,45 @@ struct AlertManagementView: View {
+             buttons: muteAlertDurationOptions)
+     }
+     
++    private var workdaySupplyReminderSection: some View {
++        Section(footer: DescriptiveText(label: NSLocalizedString("On Monday through Friday, if your CGM or pump will stop during work hours, Loop reminds you at the reminder time so you can take supplies with you. The reminder is scheduled ahead of time. If that time has already passed, Loop stays silent.", comment: "Footer for the workday supply reminder settings"))) {
++            Toggle(NSLocalizedString("Workday Supply Reminder", comment: "Title for the workday supply reminder toggle"), isOn: workdaySupplyEnabled)
++            if workdaySupplySettings.enabled {
++                DatePicker(NSLocalizedString("Work hours start", comment: "Label for the start of work hours"), selection: workdayClockBinding(\.workStart), displayedComponents: .hourAndMinute)
++                DatePicker(NSLocalizedString("Work hours end", comment: "Label for the end of work hours"), selection: workdayClockBinding(\.workEnd), displayedComponents: .hourAndMinute)
++                DatePicker(NSLocalizedString("Reminder time", comment: "Label for the time of the workday supply reminder"), selection: workdayClockBinding(\.reminderTime), displayedComponents: .hourAndMinute)
++            }
++        }
++    }
++
++    private var workdaySupplyEnabled: Binding<Bool> {
++        Binding(
++            get: { workdaySupplySettings.enabled },
++            set: { enabled in
++                var settings = workdaySupplySettings
++                settings.enabled = enabled
++                storeWorkdaySupplySettings(settings)
++            }
++        )
++    }
++
++    private func workdayClockBinding(_ keyPath: WritableKeyPath<WorkdaySupplyReminderSettings, WorkdayClockTime>) -> Binding<Date> {
++        Binding(
++            get: { workdaySupplySettings[keyPath: keyPath].pickerDate() },
++            set: { newDate in
++                var settings = workdaySupplySettings
++                settings[keyPath: keyPath] = WorkdayClockTime(pickerDate: newDate)
++                storeWorkdaySupplySettings(settings)
++            }
++        )
++    }
++
++    private func storeWorkdaySupplySettings(_ settings: WorkdaySupplyReminderSettings) {
++        workdaySupplySettings = settings
++        UserDefaults.standard.workdaySupplyReminderSettings = settings
++        NotificationCenter.default.post(name: .workdaySupplyReminderSettingsChanged, object: nil)
++    }
++
+     private var missedMealAlertSection: some View {
+         Section(footer: DescriptiveText(label: NSLocalizedString("When enabled, Loop can notify you when it detects a meal that wasn't logged.", comment: "Description of missed meal notifications."))) {
+             Toggle(NSLocalizedString("Missed Meal Notifications", comment: "Title for missed meal notifications toggle"), isOn: missedMealNotificationsEnabled)
+diff --git a/Loop/LoopTests/Managers/WorkdaySupplyReminderTests.swift b/Loop/LoopTests/Managers/WorkdaySupplyReminderTests.swift
+new file mode 100644
+index 0000000..177460d
+--- /dev/null
++++ b/Loop/LoopTests/Managers/WorkdaySupplyReminderTests.swift
+@@ -0,0 +1,266 @@
++//
++//  WorkdaySupplyReminderTests.swift
++//  LoopTests
++//
++
++import XCTest
++@testable import Loop
++
++class WorkdaySupplyReminderTests: XCTestCase {
++    private var calendar: Calendar!
++    private var settings: WorkdaySupplyReminderSettings!
++
++    override func setUp() {
++        super.setUp()
++        var calendar = Calendar(identifier: .gregorian)
++        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
++        calendar.locale = Locale(identifier: "en_US")
++        self.calendar = calendar
++        settings = .default
++        settings.enabled = true
++    }
++
++    // Monday 5 January 2026, 2:15 PM, reminder still ahead at 6:00 AM.
++    func testWeekdayInsideWorkHoursSchedulesThatDaysReminder() {
++        let end = date(2026, 1, 5, 14, 15)
++        let now = date(2026, 1, 5, 6, 0)
++        let fire = WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar)
++        XCTAssertEqual(fire, date(2026, 1, 5, 7, 0))
++    }
++
++    func testSaturdayDoesNotSchedule() {
++        let end = date(2026, 1, 10, 14, 15)
++        let now = date(2026, 1, 10, 6, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testSundayDoesNotSchedule() {
++        let end = date(2026, 1, 11, 14, 15)
++        let now = date(2026, 1, 11, 6, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testFirstWeekdayDoesNotChangeMonday() {
++        calendar.firstWeekday = 2
++        let end = date(2026, 1, 5, 14, 15)
++        let now = date(2026, 1, 5, 6, 0)
++        XCTAssertEqual(
++            WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar),
++            date(2026, 1, 5, 7, 0)
++        )
++    }
++
++    func testEndBeforeWorkHoursDoesNotSchedule() {
++        let end = date(2026, 1, 6, 6, 59)
++        let now = date(2026, 1, 6, 5, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testEndAfterWorkHoursDoesNotSchedule() {
++        let end = date(2026, 1, 6, 18, 1)
++        let now = date(2026, 1, 6, 6, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testOvernightEndDoesNotSchedule() {
++        let end = date(2026, 1, 6, 2, 0)
++        let now = date(2026, 1, 5, 20, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testWorkWindowIsInclusive() {
++        let now = date(2026, 1, 5, 6, 0)
++        XCTAssertEqual(
++            WorkdaySupplyReminderScheduler.fireDate(for: date(2026, 1, 5, 7, 0), settings: settings, now: now, calendar: calendar),
++            date(2026, 1, 5, 7, 0)
++        )
++        XCTAssertEqual(
++            WorkdaySupplyReminderScheduler.fireDate(for: date(2026, 1, 5, 18, 0), settings: settings, now: now, calendar: calendar),
++            date(2026, 1, 5, 7, 0)
++        )
++    }
++
++    func testEndAlreadyPassedStaysSilent() {
++        let end = date(2026, 1, 5, 14, 15)
++        let now = date(2026, 1, 5, 15, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testEndEqualToNowStaysSilent() {
++        let end = date(2026, 1, 5, 14, 15)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: end, calendar: calendar))
++    }
++
++    func testReminderTimeAlreadyPassedStaysSilent() {
++        let end = date(2026, 1, 5, 14, 15)
++        let now = date(2026, 1, 5, 7, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testReminderTimeOneSecondAheadStillSchedules() {
++        let end = date(2026, 1, 5, 14, 15)
++        let now = date(2026, 1, 5, 6, 59).addingTimeInterval(59)
++        XCTAssertEqual(
++            WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar),
++            date(2026, 1, 5, 7, 0)
++        )
++    }
++
++    func testDisabledStaysSilent() {
++        settings.enabled = false
++        let end = date(2026, 1, 5, 14, 15)
++        let now = date(2026, 1, 5, 6, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testMissingEndDateStaysSilent() {
++        let now = date(2026, 1, 5, 6, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: nil, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testFutureWeekdayUsesThatDaysReminder() {
++        let end = date(2026, 1, 7, 11, 0) // Wednesday
++        let now = date(2026, 1, 5, 20, 0) // Monday evening
++        XCTAssertEqual(
++            WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar),
++            date(2026, 1, 7, 7, 0)
++        )
++    }
++
++    func testEndBeforeReminderStillSchedulesWhenReminderIsAhead() {
++        settings.workStart = WorkdayClockTime(hour: 6, minute: 0)
++        settings.reminderTime = WorkdayClockTime(hour: 8, minute: 0)
++        let end = date(2026, 1, 5, 7, 0)
++        let now = date(2026, 1, 5, 5, 30)
++        XCTAssertEqual(
++            WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar),
++            date(2026, 1, 5, 8, 0)
++        )
++    }
++
++    func testWorkEndNotAfterStartStaysSilent() {
++        settings.workStart = WorkdayClockTime(hour: 18, minute: 0)
++        settings.workEnd = WorkdayClockTime(hour: 7, minute: 0)
++        let end = date(2026, 1, 5, 8, 0)
++        let now = date(2026, 1, 5, 6, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testMondayAfterSpringForwardUsesPacificDaylightTime() {
++        // US clocks spring forward on Sunday 8 March 2026. Monday 7:00 AM is PDT (UTC-7).
++        let end = date(2026, 3, 9, 14, 15)
++        let now = date(2026, 3, 8, 18, 0)
++        let fire = WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar)
++        XCTAssertEqual(fire, date(2026, 3, 9, 7, 0))
++        var utc = Calendar(identifier: .gregorian)
++        utc.timeZone = TimeZone(secondsFromGMT: 0)!
++        let components = utc.dateComponents([.year, .month, .day, .hour, .minute], from: fire!)
++        XCTAssertEqual(components.year, 2026)
++        XCTAssertEqual(components.month, 3)
++        XCTAssertEqual(components.day, 9)
++        XCTAssertEqual(components.hour, 14)
++        XCTAssertEqual(components.minute, 0)
++    }
++
++    func testMondayAfterFallBackUsesPacificStandardTime() {
++        // US clocks fall back on Sunday 1 November 2026. Monday 7:00 AM is PST (UTC-8).
++        let end = date(2026, 11, 2, 14, 15)
++        let now = date(2026, 11, 1, 18, 0)
++        let fire = WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar)
++        XCTAssertEqual(fire, date(2026, 11, 2, 7, 0))
++        var utc = Calendar(identifier: .gregorian)
++        utc.timeZone = TimeZone(secondsFromGMT: 0)!
++        let components = utc.dateComponents([.year, .month, .day, .hour, .minute], from: fire!)
++        XCTAssertEqual(components.year, 2026)
++        XCTAssertEqual(components.month, 11)
++        XCTAssertEqual(components.day, 2)
++        XCTAssertEqual(components.hour, 15)
++        XCTAssertEqual(components.minute, 0)
++    }
++
++    func testSpringForwardGapMovesToTheNextValidTime() {
++        let sunday = date(2026, 3, 8, 12, 0)
++        let resolved = WorkdaySupplyReminderScheduler.clockDate(WorkdayClockTime(hour: 2, minute: 30), on: sunday, calendar: calendar)
++        XCTAssertNotNil(resolved)
++        XCTAssertTrue(calendar.isDate(resolved!, inSameDayAs: sunday))
++        XCTAssertEqual(calendar.component(.hour, from: resolved!), 3)
++        XCTAssertEqual(calendar.component(.minute, from: resolved!), 30)
++    }
++
++    func testFallBackRepeatedTimeStaysOnThatDay() {
++        let sunday = date(2026, 11, 1, 12, 0)
++        let resolved = WorkdaySupplyReminderScheduler.clockDate(WorkdayClockTime(hour: 1, minute: 30), on: sunday, calendar: calendar)
++        XCTAssertNotNil(resolved)
++        XCTAssertTrue(calendar.isDate(resolved!, inSameDayAs: sunday))
++        XCTAssertEqual(calendar.component(.hour, from: resolved!), 1)
++        XCTAssertEqual(calendar.component(.minute, from: resolved!), 30)
++    }
++
++    func testSpringForwardSundayEndStaysSilent() {
++        let end = date(2026, 3, 8, 14, 0)
++        let now = date(2026, 3, 7, 12, 0)
++        XCTAssertNil(WorkdaySupplyReminderScheduler.fireDate(for: end, settings: settings, now: now, calendar: calendar))
++    }
++
++    func testNotificationBodyNamesTheDeviceAndStopTime() {
++        let end = date(2026, 1, 5, 14, 15)
++        let formatter = DateFormatter()
++        formatter.locale = calendar.locale
++        formatter.timeZone = calendar.timeZone
++        formatter.dateStyle = .none
++        formatter.timeStyle = .short
++        let timeText = formatter.string(from: end)
++        XCTAssertEqual(
++            WorkdaySupplyDeviceKind.cgm.notificationBody(deviceName: "Dexcom G7", end: end, calendar: calendar),
++            "Your Dexcom G7 stops at \(timeText) today. Grab a new sensor before you leave."
++        )
++        XCTAssertEqual(
++            WorkdaySupplyDeviceKind.pump.notificationBody(deviceName: "Omnipod DASH", end: end, calendar: calendar),
++            "Your Omnipod DASH stops at \(timeText) today. Grab supplies before you leave."
++        )
++        XCTAssertTrue(timeText.contains("2:15"))
++    }
++
++    func testPlanSchedulesEachDeviceIndependently() {
++        let now = date(2026, 1, 5, 6, 0)
++        let plan = WorkdaySupplyReminderScheduler.plan(
++            cgmName: "Dexcom G7",
++            cgmEnd: date(2026, 1, 5, 14, 15),
++            pumpName: "Omnipod DASH",
++            pumpEnd: date(2026, 1, 10, 14, 0),
++            settings: settings,
++            now: now,
++            calendar: calendar
++        )
++        XCTAssertEqual(plan.cgm?.identifier, WorkdaySupplyDeviceKind.cgm.notificationIdentifier)
++        XCTAssertEqual(plan.cgm?.fireDate, date(2026, 1, 5, 7, 0))
++        XCTAssertNil(plan.pump)
++
++        let both = WorkdaySupplyReminderScheduler.plan(
++            cgmName: "Dexcom G7",
++            cgmEnd: date(2026, 1, 5, 14, 15),
++            pumpName: "Omnipod DASH",
++            pumpEnd: date(2026, 1, 5, 16, 0),
++            settings: settings,
++            now: now,
++            calendar: calendar
++        )
++        XCTAssertEqual(both.cgm?.identifier, WorkdaySupplyDeviceKind.cgm.notificationIdentifier)
++        XCTAssertEqual(both.pump?.identifier, WorkdaySupplyDeviceKind.pump.notificationIdentifier)
++        XCTAssertNotEqual(both.cgm?.identifier, both.pump?.identifier)
++        XCTAssertEqual(both.cgm?.fireDate, both.pump?.fireDate)
++    }
++
++    private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int) -> Date {
++        var components = DateComponents()
++        components.calendar = calendar
++        components.timeZone = calendar.timeZone
++        components.year = year
++        components.month = month
++        components.day = day
++        components.hour = hour
++        components.minute = minute
++        components.second = 0
++        return components.date!
++    }
++}
+diff --git a/LoopKit/LoopKit/DeviceManager/CGMManager.swift b/LoopKit/LoopKit/DeviceManager/CGMManager.swift
+index a2d1fa3..cc42cb5 100644
+--- a/LoopKit/LoopKit/DeviceManager/CGMManager.swift
++++ b/LoopKit/LoopKit/DeviceManager/CGMManager.swift
+@@ -126,6 +126,13 @@ public protocol CGMManager: DeviceManager {
+     /// The current status of the cgm manager
+     var cgmManagerStatus: CGMManagerStatus { get }
+ 
++    /// When this sensor stops providing glucose, including any grace period.
++    ///
++    /// Nil when the manager does not know an end date. The default is nil.
++    /// A concrete manager overrides this with the hard stop, not the earlier
++    /// moment a grace period begins.
++    var therapyEndDate: Date? { get }
++
+     /// The queue on which CGMManagerDelegate methods are called
+     /// Setting to nil resets to a default provided by the manager
+     var delegateQueue: DispatchQueue! { get set }
+@@ -183,6 +190,10 @@ public extension CGMManager {
+ }
+ 
+ public extension CGMManager {
++    var therapyEndDate: Date? {
++        return nil
++    }
++
+     var appURL: URL? {
+         return nil
+     }
+diff --git a/LoopKit/LoopKit/DeviceManager/PumpManager.swift b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
+index 4917c82..93257cf 100644
+--- a/LoopKit/LoopKit/DeviceManager/PumpManager.swift
++++ b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
+@@ -146,6 +146,13 @@ public protocol PumpManager: DeviceManager {
+     /// The most-recent status
+     var status: PumpManagerStatus { get }
+ 
++    /// When this pump stops delivering insulin, including any grace period.
++    ///
++    /// Nil when the manager does not know an end date. The default is nil.
++    /// A concrete manager overrides this with the hard stop, not the earlier
++    /// moment a grace period begins.
++    var therapyEndDate: Date? { get }
++
+     /// Adds an observer of changes in PumpManagerStatus
+     ///
+     /// Observers are held by weak reference.
+@@ -257,6 +264,10 @@ public protocol PumpManager: DeviceManager {
+ 
+ 
+ public extension PumpManager {
++    var therapyEndDate: Date? {
++        return nil
++    }
++
+     /// Default bridge for managers that only need the boolean "must provide a heartbeat" signal.
+     func setBLEHeartbeatRequest(_ request: PumpHeartbeatRequest?) {
+         setMustProvideBLEHeartbeat(request != nil)
+diff --git a/CGMBLEKit/CGMBLEKit/TransmitterManager.swift b/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
+index c55b499..215e6a9 100644
+--- a/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
++++ b/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
+@@ -507,6 +507,10 @@ public class G5CGMManager: TransmitterManager, CGMManager {
+ 
+     public let localizedTitle = LocalizedString("Dexcom G5", comment: "CGM display title")
+ 
++    public var therapyEndDate: Date? {
++        latestReading?.sessionExpDate
++    }
++
+     public let isOnboarded = true   // No distinction between created and onboarded
+ 
+     public var appURL: URL? {
+@@ -544,6 +548,10 @@ public class G6CGMManager: TransmitterManager, CGMManager {
+ 
+     public let localizedTitle = LocalizedString("Dexcom G6", comment: "CGM display title")
+ 
++    public var therapyEndDate: Date? {
++        latestReading?.sessionExpDate
++    }
++
+     public let isOnboarded = true   // No distinction between created and onboarded
+ 
+     public var appURL: URL? {
+diff --git a/G7SensorKit/G7SensorKit/G7CGMManager/G7CGMManager.swift b/G7SensorKit/G7SensorKit/G7CGMManager/G7CGMManager.swift
+index 3b6fe4f..2dafe69 100644
+--- a/G7SensorKit/G7SensorKit/G7CGMManager/G7CGMManager.swift
++++ b/G7SensorKit/G7SensorKit/G7CGMManager/G7CGMManager.swift
+@@ -144,6 +144,10 @@ public class G7CGMManager: CGMManager {
+         return activatedAt.addingTimeInterval(lifetime + G7Sensor.gracePeriod)
+     }
+ 
++    public var therapyEndDate: Date? {
++        sensorEndsAt
++    }
++
+ 
+     public var sensorFinishesWarmupAt: Date? {
+         guard let activatedAt = sensorActivatedAt else {
+diff --git a/LibreTransmitter/LibreTransmitter/LibreTransmitterManagerV3.swift b/LibreTransmitter/LibreTransmitter/LibreTransmitterManagerV3.swift
+index 93973a3..e9892cc 100644
+--- a/LibreTransmitter/LibreTransmitter/LibreTransmitterManagerV3.swift
++++ b/LibreTransmitter/LibreTransmitter/LibreTransmitterManagerV3.swift
+@@ -38,6 +38,10 @@ open class LibreTransmitterManagerV3: CGMManager, LibreTransmitterDelegate {
+         CGMManagerStatus(hasValidSensorSession: hasValidSensorSession, device: nil)
+     }
+ 
++    public var therapyEndDate: Date? {
++        sensorInfoObservable.expiresAt
++    }
++
+     public var glucoseDisplay: GlucoseDisplayable?
+ 
+     public func acknowledgeAlert(alertIdentifier: Alert.AlertIdentifier) {
+diff --git a/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift b/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift
+index 6eee9c9..988cc04 100644
+--- a/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift
++++ b/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift
+@@ -2398,6 +2398,14 @@ extension OmniPumpManager {
+ 
+ extension OmniPumpManager: PumpManager {
+ 
++    /// Hard stop at 80 hours: 72-hour nominal life plus the 8-hour grace window.
++    public var therapyEndDate: Date? {
++        guard let expiresAt = expiresAt else {
++            return nil
++        }
++        return expiresAt.addingTimeInterval(Pod.expirationAdvisoryWindow + Pod.endOfServiceImminentWindow)
++    }
++
+     public static var onboardingMaximumBasalScheduleEntryCount: Int {
+         return Pod.maximumBasalScheduleEntryCount
+     }
+diff --git a/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift b/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift
+index b985de7..56b8459 100644
+--- a/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift
++++ b/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift
+@@ -7,6 +7,13 @@ public class MedtrumPumpManager: DeviceManager {
+     public static let pluginIdentifier = "Medtrum"
+     public let localizedTitle: String = "Medtrum Nano"
+ 
++    public var therapyEndDate: Date? {
++        guard !state.patchSessionEnded else {
++            return nil
++        }
++        return state.patchExpiresAt
++    }
++
+     public let managerIdentifier: String = "Medtrum"
+ 
+     private let log = MedtrumLogger(category: "MedtrumPumpManager")
