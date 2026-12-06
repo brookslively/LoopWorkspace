@@ -1,6 +1,7 @@
 # Workday supply reminder when a CGM or pump hard-stop falls during work hours.
-# therapyEndDate lives on TherapyEndProviding, inherited by both CGMManager and PumpManager,
-# so a manager that is both (Minimed) still compiles.
+# therapyEndDate lives on TherapyEndProviding in CGMManager.swift, which every LoopKit
+# target compiles, including watchOS. The dual-role check is in PumpManager.swift,
+# which the iOS LoopKit target compiles and LoopKit-watchOS does not.
 # Target submodule pins (LoopWorkspace v3.14.15):
 #   Loop 813f07cb18bf0d31c2dbd720b68703e454d9691e
 #   LoopKit a7b43f4d8e3cfcafe287c96303be13aff23492cd
@@ -9,7 +10,6 @@
 #   LibreTransmitter 23df4dd868d382e6c8c6fd85d8d43db39a0db8c9
 #   OmnipodKit c155507a59a965d7382312fb4c71ac4737449ae4
 #   MedtrumKit 6457afb389a5691d94d9c5436eaa8d3e23443f4e
-
 diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
 index f9e62712..81a28e50 100644
 --- a/Loop/Loop.xcodeproj/project.pbxproj
@@ -776,10 +776,10 @@ index 00000000..177460db
 +    }
 +}
 diff --git a/LoopKit/LoopKit/DeviceManager/CGMManager.swift b/LoopKit/LoopKit/DeviceManager/CGMManager.swift
-index a2d1fa3..be3dff6 100644
+index a2d1fa3..e7658ec 100644
 --- a/LoopKit/LoopKit/DeviceManager/CGMManager.swift
 +++ b/LoopKit/LoopKit/DeviceManager/CGMManager.swift
-@@ -105,7 +105,23 @@ public protocol CGMManagerDelegate: DeviceManagerDelegate, CGMManagerStatusObser
+@@ -105,7 +105,24 @@ public protocol CGMManagerDelegate: DeviceManagerDelegate, CGMManagerStatusObser
  }
  
  
@@ -788,7 +788,8 @@ index a2d1fa3..be3dff6 100644
 +///
 +/// Both `CGMManager` and `PumpManager` inherit this one requirement. Declaring
 +/// `therapyEndDate` separately on each protocol, each with its own default,
-+/// does not compile for a manager that is both (Minimed).
++/// does not compile for a manager that is both (Minimed). This file is also
++/// compiled for watchOS, which does not include `PumpManager`.
 +public protocol TherapyEndProviding {
 +    /// Nil when the manager does not know an end date. The default is nil.
 +    /// A concrete manager overrides this with the hard stop, not the earlier
@@ -804,17 +805,8 @@ index a2d1fa3..be3dff6 100644
      var cgmManagerDelegate: CGMManagerDelegate? { get set }
  
      var appURL: URL? { get }
-@@ -214,3 +230,8 @@ public extension CGMManager {
-         notifyDelegateOfDeletion(completion: completion)
-     }
- }
-+
-+/// Resolved here so a manager that is both a CGM and a pump has one `therapyEndDate`.
-+func therapyEndDateOfDualRoleManager<T: CGMManager & PumpManager>(_ manager: T) -> Date? {
-+    manager.therapyEndDate
-+}
 diff --git a/LoopKit/LoopKit/DeviceManager/PumpManager.swift b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
-index 4917c82..198173c 100644
+index 4917c82..6830111 100644
 --- a/LoopKit/LoopKit/DeviceManager/PumpManager.swift
 +++ b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
 @@ -81,7 +81,7 @@ public protocol PumpManagerDelegate: DeviceManagerDelegate, PumpManagerStatusObs
@@ -826,6 +818,16 @@ index 4917c82..198173c 100644
      /// The maximum number of scheduled basal rates in a single day supported by the pump. Used during onboarding by therapy settings.
      static var onboardingMaximumBasalScheduleEntryCount: Int { get }
  
+@@ -285,3 +285,9 @@ public extension PumpManager {
+         }
+     }
+ }
++
++/// Resolved in this file because it is compiled only by the iOS LoopKit target.
++/// `CGMManager.swift` is also compiled for watchOS, which does not include `PumpManager`.
++func therapyEndDateOfDualRoleManager<T: CGMManager & PumpManager>(_ manager: T) -> Date? {
++    manager.therapyEndDate
++}
 diff --git a/CGMBLEKit/CGMBLEKit/TransmitterManager.swift b/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
 index 2ba1502..bf42ebb 100644
 --- a/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
