@@ -1,14 +1,17 @@
 # Workday supply reminder when a CGM or pump hard-stop falls during work hours.
-# Target submodule pins (LoopWorkspace v3.14.13):
+# therapyEndDate lives on TherapyEndProviding, inherited by both CGMManager and PumpManager,
+# so a manager that is both (Minimed) still compiles.
+# Target submodule pins (LoopWorkspace v3.14.15):
 #   Loop 813f07cb18bf0d31c2dbd720b68703e454d9691e
 #   LoopKit a7b43f4d8e3cfcafe287c96303be13aff23492cd
-#   CGMBLEKit 776543fca902ad74e3a068a3ec402d62d716a322
-#   G7SensorKit a03a29592c6b5b9f5ad8a162375c58d263c6a111
-#   LibreTransmitter 41105123c3c4fb5c55ce89a38630cea2f8f7a17a
-#   OmnipodKit 8df3d7bea37dead538acba735901cebd29f0f668
-#   MedtrumKit 043bcec5b5656dddcd6273a85a1b4577703c631b
+#   CGMBLEKit fadca5ca8d9ea7670e9fda6ced7cfa931c079a3f
+#   G7SensorKit c2d3c0acbbdf5d5e43363debdeadd8cc01608ae1
+#   LibreTransmitter 23df4dd868d382e6c8c6fd85d8d43db39a0db8c9
+#   OmnipodKit c155507a59a965d7382312fb4c71ac4737449ae4
+#   MedtrumKit 6457afb389a5691d94d9c5436eaa8d3e23443f4e
+
 diff --git a/Loop/Loop.xcodeproj/project.pbxproj b/Loop/Loop.xcodeproj/project.pbxproj
-index f9e6271..81a28e5 100644
+index f9e62712..81a28e50 100644
 --- a/Loop/Loop.xcodeproj/project.pbxproj
 +++ b/Loop/Loop.xcodeproj/project.pbxproj
 @@ -178,6 +178,8 @@
@@ -62,7 +65,7 @@ index f9e6271..81a28e5 100644
  				1D70C40126EC0F9D00C62570 /* SupportManagerTests.swift in Sources */,
  				E93E86A824DDCC4400FF40C8 /* MockDoseStore.swift in Sources */,
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index cabca1e..088b4a5 100644
+index cabca1e6..088b4a51 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
 @@ -110,6 +110,7 @@ final class DeviceDataManager {
@@ -166,7 +169,7 @@ index cabca1e..088b4a5 100644
      func pumpManager(_ pumpManager: PumpManager, didRequestBasalRateScheduleChange basalRateSchedule: BasalRateSchedule, completion: @escaping (Error?) -> Void) {
 diff --git a/Loop/Loop/Managers/WorkdaySupplyReminder.swift b/Loop/Loop/Managers/WorkdaySupplyReminder.swift
 new file mode 100644
-index 0000000..e930958
+index 00000000..e9309587
 --- /dev/null
 +++ b/Loop/Loop/Managers/WorkdaySupplyReminder.swift
 @@ -0,0 +1,264 @@
@@ -435,7 +438,7 @@ index 0000000..e930958
 +    }
 +}
 diff --git a/Loop/Loop/Views/AlertManagementView.swift b/Loop/Loop/Views/AlertManagementView.swift
-index 94e542a..0b8d0a8 100644
+index 94e542a6..0b8d0a85 100644
 --- a/Loop/Loop/Views/AlertManagementView.swift
 +++ b/Loop/Loop/Views/AlertManagementView.swift
 @@ -21,6 +21,7 @@ struct AlertManagementView: View {
@@ -502,7 +505,7 @@ index 94e542a..0b8d0a8 100644
              Toggle(NSLocalizedString("Missed Meal Notifications", comment: "Title for missed meal notifications toggle"), isOn: missedMealNotificationsEnabled)
 diff --git a/Loop/LoopTests/Managers/WorkdaySupplyReminderTests.swift b/Loop/LoopTests/Managers/WorkdaySupplyReminderTests.swift
 new file mode 100644
-index 0000000..177460d
+index 00000000..177460db
 --- /dev/null
 +++ b/Loop/LoopTests/Managers/WorkdaySupplyReminderTests.swift
 @@ -0,0 +1,266 @@
@@ -773,65 +776,58 @@ index 0000000..177460d
 +    }
 +}
 diff --git a/LoopKit/LoopKit/DeviceManager/CGMManager.swift b/LoopKit/LoopKit/DeviceManager/CGMManager.swift
-index a2d1fa3..cc42cb5 100644
+index a2d1fa3..be3dff6 100644
 --- a/LoopKit/LoopKit/DeviceManager/CGMManager.swift
 +++ b/LoopKit/LoopKit/DeviceManager/CGMManager.swift
-@@ -126,6 +126,13 @@ public protocol CGMManager: DeviceManager {
-     /// The current status of the cgm manager
-     var cgmManagerStatus: CGMManagerStatus { get }
- 
-+    /// When this sensor stops providing glucose, including any grace period.
-+    ///
-+    /// Nil when the manager does not know an end date. The default is nil.
-+    /// A concrete manager overrides this with the hard stop, not the earlier
-+    /// moment a grace period begins.
-+    var therapyEndDate: Date? { get }
-+
-     /// The queue on which CGMManagerDelegate methods are called
-     /// Setting to nil resets to a default provided by the manager
-     var delegateQueue: DispatchQueue! { get set }
-@@ -183,6 +190,10 @@ public extension CGMManager {
+@@ -105,7 +105,23 @@ public protocol CGMManagerDelegate: DeviceManagerDelegate, CGMManagerStatusObser
  }
  
- public extension CGMManager {
-+    var therapyEndDate: Date? {
-+        return nil
-+    }
-+
-     var appURL: URL? {
-         return nil
-     }
-diff --git a/LoopKit/LoopKit/DeviceManager/PumpManager.swift b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
-index 4917c82..93257cf 100644
---- a/LoopKit/LoopKit/DeviceManager/PumpManager.swift
-+++ b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
-@@ -146,6 +146,13 @@ public protocol PumpManager: DeviceManager {
-     /// The most-recent status
-     var status: PumpManagerStatus { get }
  
-+    /// When this pump stops delivering insulin, including any grace period.
-+    ///
+-public protocol CGMManager: DeviceManager {
++/// When a device stops, including any grace period.
++///
++/// Both `CGMManager` and `PumpManager` inherit this one requirement. Declaring
++/// `therapyEndDate` separately on each protocol, each with its own default,
++/// does not compile for a manager that is both (Minimed).
++public protocol TherapyEndProviding {
 +    /// Nil when the manager does not know an end date. The default is nil.
 +    /// A concrete manager overrides this with the hard stop, not the earlier
 +    /// moment a grace period begins.
 +    var therapyEndDate: Date? { get }
++}
 +
-     /// Adds an observer of changes in PumpManagerStatus
-     ///
-     /// Observers are held by weak reference.
-@@ -257,6 +264,10 @@ public protocol PumpManager: DeviceManager {
++public extension TherapyEndProviding {
++    var therapyEndDate: Date? { nil }
++}
++
++public protocol CGMManager: DeviceManager, TherapyEndProviding {
+     var cgmManagerDelegate: CGMManagerDelegate? { get set }
+ 
+     var appURL: URL? { get }
+@@ -214,3 +230,8 @@ public extension CGMManager {
+         notifyDelegateOfDeletion(completion: completion)
+     }
+ }
++
++/// Resolved here so a manager that is both a CGM and a pump has one `therapyEndDate`.
++func therapyEndDateOfDualRoleManager<T: CGMManager & PumpManager>(_ manager: T) -> Date? {
++    manager.therapyEndDate
++}
+diff --git a/LoopKit/LoopKit/DeviceManager/PumpManager.swift b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
+index 4917c82..198173c 100644
+--- a/LoopKit/LoopKit/DeviceManager/PumpManager.swift
++++ b/LoopKit/LoopKit/DeviceManager/PumpManager.swift
+@@ -81,7 +81,7 @@ public protocol PumpManagerDelegate: DeviceManagerDelegate, PumpManagerStatusObs
+ }
  
  
- public extension PumpManager {
-+    var therapyEndDate: Date? {
-+        return nil
-+    }
-+
-     /// Default bridge for managers that only need the boolean "must provide a heartbeat" signal.
-     func setBLEHeartbeatRequest(_ request: PumpHeartbeatRequest?) {
-         setMustProvideBLEHeartbeat(request != nil)
+-public protocol PumpManager: DeviceManager {
++public protocol PumpManager: DeviceManager, TherapyEndProviding {
+     /// The maximum number of scheduled basal rates in a single day supported by the pump. Used during onboarding by therapy settings.
+     static var onboardingMaximumBasalScheduleEntryCount: Int { get }
+ 
 diff --git a/CGMBLEKit/CGMBLEKit/TransmitterManager.swift b/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
-index c55b499..215e6a9 100644
+index 2ba1502..bf42ebb 100644
 --- a/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
 +++ b/CGMBLEKit/CGMBLEKit/TransmitterManager.swift
 @@ -507,6 +507,10 @@ public class G5CGMManager: TransmitterManager, CGMManager {
@@ -887,10 +883,10 @@ index 93973a3..e9892cc 100644
  
      public func acknowledgeAlert(alertIdentifier: Alert.AlertIdentifier) {
 diff --git a/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift b/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift
-index 6eee9c9..988cc04 100644
+index 22fb81b..55571b0 100644
 --- a/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift
 +++ b/OmnipodKit/OmnipodKit/PumpManager/OmniPumpManager.swift
-@@ -2398,6 +2398,14 @@ extension OmniPumpManager {
+@@ -2399,6 +2399,14 @@ extension OmniPumpManager {
  
  extension OmniPumpManager: PumpManager {
  
@@ -906,7 +902,7 @@ index 6eee9c9..988cc04 100644
          return Pod.maximumBasalScheduleEntryCount
      }
 diff --git a/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift b/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift
-index b985de7..56b8459 100644
+index 42e0943..dc1d9f9 100644
 --- a/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift
 +++ b/MedtrumKit/MedtrumKit/PumpManager/MedtrumPumpManager.swift
 @@ -7,6 +7,13 @@ public class MedtrumPumpManager: DeviceManager {
