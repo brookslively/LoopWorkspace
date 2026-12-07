@@ -1,7 +1,7 @@
 # Workday supply reminder when a CGM or pump hard-stop falls during work hours.
-# therapyEndDate lives on TherapyEndProviding in CGMManager.swift, which every LoopKit
-# target compiles, including watchOS. The dual-role check is in PumpManager.swift,
-# which the iOS LoopKit target compiles and LoopKit-watchOS does not.
+# Loop completion is Notification.Name.LoopCompleted (.LoopCompleted), not a LoopDataManager member.
+# TherapyEndProviding is in CGMManager.swift (also compiled for watchOS).
+# The dual-role check is in PumpManager.swift (iOS LoopKit only).
 # Target submodule pins (LoopWorkspace v3.14.15):
 #   Loop 813f07cb18bf0d31c2dbd720b68703e454d9691e
 #   LoopKit a7b43f4d8e3cfcafe287c96303be13aff23492cd
@@ -65,7 +65,7 @@ index f9e62712..81a28e50 100644
  				1D70C40126EC0F9D00C62570 /* SupportManagerTests.swift in Sources */,
  				E93E86A824DDCC4400FF40C8 /* MockDoseStore.swift in Sources */,
 diff --git a/Loop/Loop/Managers/DeviceDataManager.swift b/Loop/Loop/Managers/DeviceDataManager.swift
-index cabca1e6..088b4a51 100644
+index cabca1e6..c1691629 100644
 --- a/Loop/Loop/Managers/DeviceDataManager.swift
 +++ b/Loop/Loop/Managers/DeviceDataManager.swift
 @@ -110,6 +110,7 @@ final class DeviceDataManager {
@@ -97,7 +97,7 @@ index cabca1e6..088b4a51 100644
              .assign(to: \.automaticDosingStatus.isAutomaticDosingAllowed, on: self)
              .store(in: &cancellables)
  
-+        NotificationCenter.default.addObserver(forName: LoopDataManager.LoopCompleted, object: nil, queue: .main) { [weak self] _ in
++        NotificationCenter.default.addObserver(forName: .LoopCompleted, object: nil, queue: .main) { [weak self] _ in
 +            self?.refreshWorkdaySupplyReminders()
 +        }
 +        NotificationCenter.default.addObserver(forName: .workdaySupplyReminderSettingsChanged, object: nil, queue: .main) { [weak self] _ in
